@@ -17,10 +17,6 @@ class SCD41 {
     int humidity(); // humidity as an int 10x (e.g. 50.5% = 505)
     int co2(); // CO2 as an int
     void shutdown(); // turn off sensor (if possible)
-    uint8_t computeCRC8(uint8_t data[], uint8_t len);
-    void sendCMD(uint16_t u16Cmd);
-    void sendCMD(uint16_t u16Cmd, uint16_t u16Parameter);
-    uint16_t readRegister(uint16_t u16Register);
 
   private:
     uint32_t _iCO2, _iHumidity;
@@ -32,53 +28,37 @@ class SCD41 {
 };
 ```
 
-**init()**<br>
-There are three optional parameters for the init method - the first two define the GPIO pins used for the I2C signals SDA & SCL and the third specifies whether to use hardware I2C (true) or bit bang I2C (false). For Arduino targets with default I2C pins, the init method can be called with no parameters. For MCUs with flexible I/O pins such as the ESP32 family, you can specify almost any GPIO pins to use. The init method will probe the I2C bus to see if the address of the supported devices responds and then initialize it. If a supported device is found and initialized successfully, init() will return RTC_SUCCESS otherwise RTC_FAILURE. The RTC type can then by queried with the getType() method.<br>
+**int init()**<br>
+There are four optional parameters for the init method - the first two define the GPIO pins used for the I2C signals SDA & SCL, the third specifies whether to use hardware I2C (false) or bit bang I2C (true) and the fourth sets the I2C speed. My usage of the SCD4x indicates that it doesn't like speeds above 100Kbs. For Arduino targets with default I2C pins, the init method can be called with no parameters. For MCUs with flexible I/O pins such as the ESP32 family, you can specify almost any GPIO pins to use. If the I2C initializes, the device is found and it responds correctly, SCD41_SUCCESS will be returned, otherwise SCD41_ERROR.<br>
 <br>
-**getType()**<br>
-Returns the enumerated RTC chip type detected (or RTC_UNKNOWN if it fails).<br>
+**int start(int iMode)**<br>
+The sensor powers up in idle mode. This is due to the large amount of power needed to take samples. This function tells it to start sampling using the mode you specify. The SCD40 supports normal (samples every 5 seconds), and low power (samples every 30 seconds). The SCD41 supports these 2 modes, but adds the option for "one shot" mode which allows you to trigger a sample at any time. This can be used for lower power situations where you wants samples taken less frequently than every 30 seconds.<br>
+The mode value can be one of: SCD41_MODE_PERIODIC, SCD41_MODE_LP_PERIODIC or SCD41_MODE_SINGLE_SHOT<br>
 <br>
-**getStatus()**<br>
-Returns the current power and IRQ status as a bit field with bits set for each option. The following bits are defined:<br>
-#define STATUS_RUNNING 1<br>
-#define STATUS_IRQ1_TRIGGERED 2<br>
-#define STATUS_IRQ2_TRIGGERED 4<br>
+**stop()**<br>
+Returns the SCD4x to idle mode (stops sampling).<br>
 <br>
-**getTemp()**<br>
-Returns the current temperature value (if this capability exists) as an integer fraction (Celcius * 4). For example, the value 25.5C would be returned as 102.<br>
+**wakeup()**<br>
+Returns the SCD41 to the sampling mode set before calling stop().<br>
 <br>
-**setFreq(uint32_t iFreq)**<br>
-For RTCs with a clock output pin, this method allows you to enable/disable the output and set its frequency. Only specific frequencies are available for each RTC. Here are the available frequencies for the 2 RTCs which support this feather:<br>
-DS3231 - 8192Hz, 4096Hz, 1024Hz, 1Hz<br>
-RV3032 - (low speed) 32768Hz, 1024Hz, 64Hz, 1Hz, (high speed) 8192Khz to 67.1Mhz in 8192Khz increments<br>
-PCF8563 - 32768Hz, 1024Hz, 32Hz, 1Hz<br>
-Passing a frequency of -1 disables the clock output.<br>
+**getSample()**<br>
+Triggers (if in single shot mode) and reads the current sample values for CO2, Temperature and Humidity from the SCD41 (into internal variables).<br>
 <br>
-**setAlarm(uint8_t u8AlarmType, struct tm *time)**<br>
-Sets an alarm (output on the INT pin as a low signal) for the given time. The alarm type can be one of:<br>
-ALARM_SECOND = Once every second<br>
-ALARM_MINUTE = Once every minute<br>
-ALARM_HOUR = for a specific hour<br>
-ALARM_TIME = When a specific hour:second match<br>
-ALARM_DAY = When a specific day of the week and time match<br>
-ALARM_DATE = When a specific day of the month and time match<br>
-Not all alarm types are supported on all devices. For example, the DS3231 allows setting an alarm for a specific date+hh:mm:ss, but the RV3032 does not allow setting an alarm time down to the second.<br>
+**recalibrate(uint16_t u16CO2)**<br>
+Starts the recalibration procedure to the given value. For example, the Earth currently measures about 423ppm of CO2. The procedure is to run the SCD4x in periodic (fast) mode for at least 3 minutes, then call this function with the value of the ambient air. A return value of SCD41_SUCCESS indicates that the calibration operation succeeded.<br>
 <br>
-**setTime(struct tm *)**<br>
-Sets the current time and date to the values passed in the tm structure pointer.<br>
+**setAutoCalibrate(bool bOn)**<br>
+The auto-calibration mode is factory set to ON. This tells the SCD41 to use the lowest value of CO2 it reads during a week of usage as the ambient air value. If you only use this sensor indoors, I would recommend hard-calibrating it in ambient air, and turning this setting to off.<br>
 <br>
-**getTime(struct tm *)**<br>
-Retrieves the current time and date and writes them into the passed tm structure pointer.<br>
+**int temperature()**<br>
+Returns the last temperature reading as an integer value representing 10x the reading. For example, a temperature of 25.4C would return the value 254.<br>
 <br>
-**setCountdownAlarm(int iSeconds)**<br>
-Sets an alarm based on an integer number of seconds from the current time. This feature is native to the RV3032, but doesn't exist on the DS3231 nor on the PCF8563, so on those devices, a fixed date/time offset alarm is set instead.<br>
+**int humidity()**<br>
+Returns the last humidity reading as an integer representing the percentage of saturation.<br>
 <br>
-**clearAlarms()**<br>
-Clear all pending alarms and disable the interrupt (if set). This may be needed after an alarm is triggered in order to allow a new interrupt to occur<br>
+**int co2()**<br>
+Returns the last CO2 reading as an integer value representing the number of parts per million.<br>
 <br>
-**getEpoch()**<br>
-Return the current time and date as a 32-bit value of seconds from Epoch (Jan 1, 1970). This feature is native to the RV3032, but simulated on the other supported RTC chips.<br>
+**shutdown()**<br>
+Puts the SCD4x to sleep for lowest power usage.<br>
 <br>
-**setEpoch(uint32_t tt)**<br>
-Set the current time and date from a 32-bit epoch time (seconds since Jan 1, 1970). This feature is native to the RV3032, but simulated on the other supported RTC chips.<br>
-
