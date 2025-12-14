@@ -10,13 +10,14 @@ class SCD41 {
     int start(int iMode = SCD41_MODE_PERIODIC);
     int stop();
     void wakeup();
-    void getSample(); // trigger + read the latest data
+    int getSample(); // trigger + read the latest data
     int recalibrate(uint16_t u16CO2);
     void setAutoCalibrate(bool bOn);
-    int temperature(); // temperature (C) as an int 10x (e.g. 25.5 = 255)
+    int temperature(); // temperature (C or F) as an int 10x (e.g. 25.5 = 255)
     int humidity(); // humidity as an int 10x (e.g. 50.5% = 505)
     int co2(); // CO2 as an int
     void shutdown(); // turn off sensor (if possible)
+    int setUnits(int iUnits);
 
   private:
     uint32_t _iCO2, _iHumidity;
@@ -36,13 +37,13 @@ The sensor powers up in idle mode. This is due to the large amount of power need
 The mode value can be one of: SCD41_MODE_PERIODIC, SCD41_MODE_LP_PERIODIC or SCD41_MODE_SINGLE_SHOT<br>
 <br>
 **stop()**<br>
-Returns the SCD4x to idle mode (stops sampling).<br>
+Returns the SCD4x to idle mode (stops sampling). Attempts to read new samples will return SCD41_ERROR when in stop mode.<br>
 <br>
 **wakeup()**<br>
 Returns the SCD41 to the sampling mode set before calling stop().<br>
 <br>
-**getSample()**<br>
-Triggers (if in single shot mode) and reads the current sample values for CO2, Temperature and Humidity from the SCD41 (into internal variables).<br>
+**int getSample()**<br>
+Triggers (if in single shot mode) and reads the current sample values for CO2, Temperature and Humidity from the SCD41 (into internal variables). Returns either SCD41_ERROR if the sensor is stopped, SCD41_NOT_READY if the new sample isn't ready or SCD41_SUCCESS if it is.<br>
 <br>
 **recalibrate(uint16_t u16CO2)**<br>
 Starts the recalibration procedure to the given value. For example, the Earth currently measures about 423ppm of CO2. The procedure is to run the SCD4x in periodic (fast) mode for at least 3 minutes, then call this function with the value of the ambient air. A return value of SCD41_SUCCESS indicates that the calibration operation succeeded.<br>
@@ -62,3 +63,5 @@ Returns the last CO2 reading as an integer value representing the number of part
 **shutdown()**<br>
 Puts the SCD4x to sleep for lowest power usage.<br>
 <br>
+**int setUnits(int iUnits);**<br>
+Sets the temperature output to be either in Celcius (SCD41_UNIT_CELCIUS) or Farenheit (SCD41_UNIT_FARENHEIT). Returns SCD41_ERROR for an invalid unit type.<br>
